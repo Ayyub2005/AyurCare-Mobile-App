@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "804369525486",
+    "project_id": "ayurcare-30792",
+    "storage_bucket": "ayurcare-30792.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:804369525486:android:81064319bc7c0968bd61ff",
+        "android_client_info": {
+          "package_name": "com.example.ayurcare_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCVKiOges9CbxSoUBiCX4vwl31KI2gvIeA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

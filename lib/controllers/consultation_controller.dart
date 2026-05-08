@@ -27,22 +27,66 @@ class ConsultationController extends GetxController {
 
   var searchText = "".obs;
   
-  // Reactive filtered list that prioritizes Confirmed Diagnosis matches
+  // Robust Date Parser supporting both ISO and Custom Clinical Formats (YYYYMMDD_HHMMSS)
+  DateTime? _parseDateTime(String? dateStr) {
+    if (dateStr == null || dateStr.isEmpty) return null;
+    try {
+      return DateTime.parse(dateStr);
+    } catch (_) {
+      try {
+        if (dateStr.length >= 15 && dateStr.contains('_')) {
+          final parts = dateStr.split('_');
+          final d = parts[0];
+          final t = parts[1];
+          final year = int.parse(d.substring(0, 4));
+          final month = int.parse(d.substring(4, 6));
+          final day = int.parse(d.substring(6, 8));
+          final hour = int.parse(t.substring(0, 2));
+          final minute = int.parse(t.substring(2, 4));
+          return DateTime(year, month, day, hour, minute);
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  // Helper to check if a record has entered the clinical lifecycle
+  bool _isVerified(Map<String, dynamic> sheet) {
+    return (sheet['is_verified'] == 1) || 
+           (sheet['confirmed_diagnosis']?.isNotEmpty ?? false) || 
+           (sheet['generated_advice']?.isNotEmpty ?? false);
+  }
+
+  // Reactive filtered list that enforces the 3-day expiry rule and clinical lifecycle gating
   List<Map<String, dynamic>> get filteredPrepSheets {
+    // 1. Initial Gating & Expiry Filter
+    final visibleSheets = prepSheets.where((sheet) {
+      // Gate 1: Clinical Lifecycle (Must be Scanned/Verified)
+      if (!_isVerified(sheet)) return false;
+
+      // Gate 2: Expiry (3-day rule for non-validated records)
+      final bool isValidated = sheet['is_validated'] == 1;
+      if (!isValidated) {
+        if (!isWindowOpen(sheet['created_at'] ?? "")) return false;
+      }
+
+      return true;
+    }).toList();
+
     if (searchText.value.isEmpty) {
-      return List<Map<String, dynamic>>.from(prepSheets);
+      return visibleSheets;
     }
     
     final query = searchText.value.toLowerCase();
     
-    // 1. Filter
-    final matched = prepSheets.where((sheet) {
+    // 2. Search Filter
+    final matched = visibleSheets.where((sheet) {
       final diagnosis = (sheet['confirmed_diagnosis'] ?? '').toString().toLowerCase();
       final advice = (sheet['generated_advice'] ?? '').toString().toLowerCase();
       return diagnosis.contains(query) || advice.contains(query);
     }).toList();
     
-    // 2. Sort (Diagnosis matches on top)
+    // 3. Sort (Diagnosis matches on top)
     matched.sort((a, b) {
        final aMatch = (a['confirmed_diagnosis'] ?? '').toString().toLowerCase().contains(query);
        final bMatch = (b['confirmed_diagnosis'] ?? '').toString().toLowerCase().contains(query);
@@ -82,6 +126,10 @@ class ConsultationController extends GetxController {
     try {
       User? user = _authController.currentUser.value;
       if (user == null) return;
+
+      // --- 0. BACKGROUND CLEANUP ---
+      // Remove consultations that are older than 3 days and were never scanned/validated
+      await _dbService.deleteExpiredPrepSheets();
 
       // --- 1. INSTANT LOCAL LOAD ---
       // Get what we have in SQLite immediately for zero-lag UI
@@ -388,11 +436,9 @@ class ConsultationController extends GetxController {
   }
 
   // Helper to check if within 3 days (Validation Logic)
-  // Logic: Allow upload if IsValidated is 0. 
-  // We'll enforce the 3 day rule based on 'created_at' for now as a proxy for 'scan time'
-  // Or we can say the window opens NOW (simulated scan) and closes in 3 days. 
   bool isWindowOpen(String createdAtStr) {
-    DateTime createdAt = DateTime.parse(createdAtStr);
+    DateTime? createdAt = _parseDateTime(createdAtStr);
+    if (createdAt == null) return true; // Default to open if parsing fails
     Duration diff = DateTime.now().difference(createdAt);
     return diff.inDays <= 3;
   }

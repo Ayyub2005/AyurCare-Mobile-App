@@ -162,14 +162,10 @@ class ConsultationListView extends StatelessWidget {
                       itemBuilder: (context, index) {
                         var sheet = sheets[index];
                         
-                        // LOGIC GATE: Only show records that have entered the clinical lifecycle (Scanned or Verified)
-                        // If it's a raw draft with no scan, it stays in the Chat history, not here.
+                        // The clinical lifecycle (isVerified) and 3-day expiry filters 
+                        // are now handled centrally in the controller's filteredPrepSheets getter.
                         bool isVerified = (sheet['is_verified'] == 1) || (sheet['confirmed_diagnosis']?.isNotEmpty ?? false) || (sheet['generated_advice']?.isNotEmpty ?? false);
                         bool isValidated = (sheet['is_validated'] == 1);
-
-                        // GATING: We show records that are either officially flagged as verified,
-                        // or contain professional diagnosis/advice (Auto-Verification Fallback).
-                        if (!isVerified) return const SizedBox.shrink();
 
                         String dateSource = (isValidated && sheet['validated_at'] != null) ? sheet['validated_at'] : sheet['created_at'];
                         String date;
